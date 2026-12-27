@@ -236,7 +236,8 @@ def _alternatives(texto: str) -> list[list[str]]:
 
 
 def _haystack(o: Opportunity) -> str:
-    return normalize_text(" | ".join([o.titulo, o.organismo, o.summary or "", *o.beneficiarios]))
+    # the id carries the native code ("bdns:923290"): a search by BDNS code finds the call
+    return normalize_text(" | ".join([o.id, o.titulo, o.organismo, o.summary or "", *o.beneficiarios]))
 
 
 # ---------- tools ----------
@@ -255,7 +256,8 @@ async def buscar_convocatorias(
         str | None,
         Field(
             max_length=200,
-            description="Palabras a buscar en título, organismo, resumen y beneficiarios (sin tildes ni mayúsculas; "
+            description="Palabras a buscar en código (p. ej. 923290), título, organismo, resumen y beneficiarios "
+            "(sin tildes ni mayúsculas; "
             "coincide por inicio de palabra: 'anfibio' encuentra 'anfibios'). Todas las palabras deben aparecer. "
             "Alternativas con '|': 'charca|anfibio|humedal' (basta una).",
         ),

@@ -328,6 +328,9 @@ async def test_search_filters_pagination_and_caps(engine: AsyncEngine, running: 
                             "nota", "nivel", "motivos", "aviso", "tablero", "url"}  # fmt: skip
         _, closed = await call(c, "buscar_convocatorias", {"estado": ["cerrada"], "texto": "ambientales madrid"})
         assert [r["id"] for r in closed["convocatorias"]] == ["bdns:3"]
+        _, by_code = await call(c, "buscar_convocatorias", {"texto": "bdns:3"})  # search by native code
+        ids = [r["id"] for r in by_code["convocatorias"]]  # word-start match: "bdns:3" also finds "bdns:34"
+        assert "bdns:3" in ids and all(i.startswith("bdns:3") for i in ids)
         _, soon = await call(c, "buscar_convocatorias", {"cierra_antes": "2026-12-31", "fuente": "bdns"})
         assert [r["id"] for r in soon["convocatorias"]] == ["bdns:3"]
         _, gal = await call(c, "buscar_convocatorias", {"territorio": "Galicia", "encaje_minimo": 1})

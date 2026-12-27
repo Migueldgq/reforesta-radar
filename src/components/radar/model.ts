@@ -286,7 +286,8 @@ export function matches(
 }
 
 export function haystackOf(o: Opportunity): string {
-  return normalize([o.titulo, o.organismo, o.summary ?? "", sourceLabelOf(o), o.region, o.rsc?.territory ?? "", o.tipo ?? ""].join(" "));
+  // the id carries the native code ("bdns:923290"), so a search by BDNS code finds the call
+  return normalize([o.id, o.titulo, o.organismo, o.summary ?? "", sourceLabelOf(o), o.region, o.rsc?.territory ?? "", o.tipo ?? ""].join(" "));
 }
 
 export type SortKey = "fit" | "deadline" | "budget" | "recent";
