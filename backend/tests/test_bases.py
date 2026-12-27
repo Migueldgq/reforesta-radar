@@ -4,6 +4,7 @@ Fixture: the bases of MITECO BDNS 923290, Orden TED/898/2023 (BOE-A-2023-17623, 
 """
 
 import json
+import time
 import zlib
 from datetime import datetime
 from pathlib import Path
@@ -87,6 +88,11 @@ def test_bases_that_exclude_non_profits_do_not_confirm_them() -> None:
     assert "sin_animo_lucro" not in {r.key for r in extract_bases_requirements(text)}
 
 
+def test_control_characters_never_reach_a_quote() -> None:
+    [r] = extract_bases_requirements("Requisitos: Carecer de fines\x00 de lucro y cumplir los fines\x07 de la entidad.")
+    assert r.key == "sin_animo_lucro" and "\x00" not in r.quote and "\x07" not in r.quote
+
+
 @pytest.mark.parametrize("data", [b"<html>no es un pdf</html>", b"%PDF-1.4 roto"])
 def test_unreadable_bases_are_unchecked(data: bytes) -> None:
     assert bases_check_from_pdf(data, "u") == BasesCheck(url="u", status="sin_comprobar", requirements=[])
@@ -149,8 +155,11 @@ async def test_ingest_without_bases_marks_requirements_unchecked(monkeypatch: py
     async def download(url: str) -> bytes | None:
         return None  # network or HTTP failure
 
-    o, _, _ = await _fetch_923290(monkeypatch, download)
+    o, memo, _ = await _fetch_923290(monkeypatch, download)
     assert o.bases_check == BasesCheck(url=BASES_URL, status="sin_comprobar", requirements=[])
+    # a failed download is tried again tomorrow; a page that is not a PDF would keep the long TTL
+    [entry] = [m for m in memo.persisted_since(0) if m.key.startswith("bdns:bases:")]
+    assert round((entry.expires_at - time.time()) / 3600) == 24
     assert o.fit.is_ong_eligible is None and o.fit.beneficiaries_conflict == "sin_resolver"
     # still "alto" as listed (with the territory fit, ADR 0007): in the landing demo and in «Próximas ediciones»
     assert (adjusted_fit(o).score, adjusted_fit(o).tier) == (63, "alto")

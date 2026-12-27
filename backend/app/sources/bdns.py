@@ -42,7 +42,7 @@ BASES_CONCURRENCY = 3
 BASES_MAX_DOWNLOADS = 120
 BASES_BUDGET_S = 90
 BASES_TTL_S = 90 * DAY_S
-BASES_RETRY_TTL_S = DAY_S  # not downloadable or no text: try again tomorrow
+BASES_RETRY_TTL_S = DAY_S  # download failed: try again tomorrow (a page that is not a PDF keeps BASES_TTL_S)
 LITE_WARNING = "Ficha BDNS no cargada en este barrido: abre la convocatoria para ver plazo, tipo y beneficiarios."
 
 
@@ -391,12 +391,13 @@ async def read_bases(ctx: SourceContext, urls: list[str]) -> dict[str, BasesChec
                 return None  # not memoised: the next ingest reads it
             downloads += 1
             data = await download(url)
-            check = unchecked if data is None else await asyncio.to_thread(bases_check_from_pdf, data, url)
-            return check.to_json()
+            if data is None:
+                return {**unchecked.to_json(), "retry": True}
+            return (await asyncio.to_thread(bases_check_from_pdf, data, url)).to_json()
 
         value = await ctx.memo.get(
             f"bdns:bases:v{BASES_RULES_VERSION}:{url}",
-            lambda v: BASES_TTL_S if v.get("status") == "leidas" else BASES_RETRY_TTL_S,
+            lambda v: BASES_RETRY_TTL_S if v.get("retry") else BASES_TTL_S,
             fetch,
             persist=True,
         )
@@ -483,7 +484,11 @@ class BdnsSource(Source):
                 failed += 1
         # Bases only for what the radar keeps (judged as if the bases admitted non-profits: the best case)
         wanted = [(i, url) for i, url in full if self.keep(score_raw(with_bases(items[i], _OPTIMISTIC)))]
-        checks = await read_bases(ctx, list(dict.fromkeys(url for _, url in wanted if url)))
+        urls = list(dict.fromkeys(url for _, url in wanted if url))
+        try:  # the budget only stops new downloads; this also bounds PDFs still being read
+            checks = await asyncio.wait_for(read_bases(ctx, urls), BASES_BUDGET_S + 30)
+        except TimeoutError:
+            checks = {u: BasesCheck(url=u, status="sin_comprobar") for u in urls}
         for i, url in wanted:
             items[i] = with_bases(items[i], checks[url] if url else BasesCheck(url=None, status="sin_comprobar"))
         # The health note counts the kept lite items: score them here, never stored.

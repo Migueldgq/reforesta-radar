@@ -231,6 +231,7 @@ _FURNITURE = re.compile(
 # A requirement is one sentence, or one numbered item ("1.º) Estar legalmente constituidas…") of a list.
 _ITEM_START = re.compile(r"\s+(?=\d{1,2}\.\s?[ºª]\)\s)")
 _ITEM_PREFIX = re.compile(r"^(\d{1,2}\.\s?[ºª]\)|[a-h]\))\s*")
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _NUM = r"(\d{1,2}|un|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)"
 # Never quote a sentence that excludes or that only says how the grant is justified.
 _NOT_A_REQUIREMENT = re.compile(r"\bexclui|\bexcluid|\bno podran\b|quedan fuera|cuenta justificativa")
@@ -268,7 +269,8 @@ _BASES_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
 
 def _bases_units(text: str) -> list[str]:
     lines = [ln for ln in text.split("\n") if not _FURNITURE.match(ln.strip())]
-    flat = re.sub(r"\s+", " ", " ".join(lines))
+    # control characters (a NUL from a broken font) would make Postgres reject the jsonb they are stored in
+    flat = re.sub(r"\s+", " ", _CONTROL.sub(" ", " ".join(lines)))
     units = []
     # sentence ends, and a colon that opens a list ("…los siguientes requisitos: Estar inscritas…")
     for sentence in re.split(r"(?<=[.;])\s+|(?<=:)\s+(?=[A-ZÁÉÍÓÚ])", flat):
