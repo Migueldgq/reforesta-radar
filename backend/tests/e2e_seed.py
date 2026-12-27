@@ -34,6 +34,7 @@ from app.db.tables import ai_reviews, metadata, tracking
 from app.http import Http
 from app.ingest.store import SourceRun, write_history, write_ingest
 from app.models import Opportunity, SourceHealth
+from app.pdf.analyzer import bases_check_from_pdf
 from app.review import input_hash
 from app.scoring import SCORING_VERSION
 from app.sources import bdns
@@ -64,7 +65,13 @@ def _detail(numero: str) -> dict[str, Any]:
 
 def _bdns(numero: str, d: dict[str, Any], now: datetime) -> Opportunity:
     row = {"numeroConvocatoria": numero, "descripcion": d["descripcion"], "fechaRecepcion": d.get("fechaRecepcion")}
-    return score_raw(bdns.detail_to_raw(row, d, now), now.date())
+    raw = bdns.detail_to_raw(row, d, now)
+    # bases recorded in tests/fixtures/bases/ are read as the ingest reads them (ADR 0045); the rest stay unread
+    url = d.get("urlBasesReguladoras") or ""
+    pdf = FX / "bases" / url.rsplit("/", 1)[-1]
+    if url and pdf.is_file():
+        raw = bdns.with_bases(raw, bases_check_from_pdf(pdf.read_bytes(), url))
+    return score_raw(raw, now.date())
 
 
 def _open_copy(template: str, numero: str, titulo: str, today: date, days_left: int) -> dict[str, Any]:

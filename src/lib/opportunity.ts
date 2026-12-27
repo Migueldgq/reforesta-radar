@@ -29,6 +29,13 @@ export interface Opportunity {
   firstSeenAt?: string;       // ISO; only with the Postgres store (first ingest that saw it)
   history?: History | null;   // BDNS only: previous editions and who won them (null/absent when unknown)
   aiReview?: AiReview;        // «Revisión por IA» (ADR 0041): absent when off or not reviewed yet; never changes `fit`
+  basesCheck?: BasesCheck;    // BDNS only (ADR 0045): what the ingest read in the regulatory bases
+}
+/** Decisive requirements found by rules in the regulatory bases: only those found, each quoting its sentence. */
+export interface BasesCheck {
+  url: string | null;
+  status: "leidas" | "sin_comprobar"; // sin_comprobar: no PDF, not downloadable or no text
+  requirements: { key: string; label: string; quote: string }[];
 }
 /** A second opinion on the topic from an AI: "no" takes the call out of the default list, unless the team acted on it. */
 export interface AiReview {

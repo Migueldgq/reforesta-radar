@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowUpRight, Award, Check, CircleAlert, CircleCheck, FileText, Link2, Loader2, ScanSearch, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { ArrowUpRight, Award, Check, CircleAlert, CircleCheck, CircleQuestionMark, FileText, Link2, Loader2, ScanSearch, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { Fragment, useMemo, useState, type FormEvent } from "react";
-import type { AiReview, AwardsSummary, History, Opportunity, OpportunityDocument } from "@/lib/opportunity";
+import type { AiReview, AwardsSummary, BasesCheck, History, Opportunity, OpportunityDocument } from "@/lib/opportunity";
 import type { PdfAnalysisResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -97,8 +98,18 @@ function DrawerBody({ o }: { o: Opportunity }) {
   const { fit } = o;
   const amount = fmtEuros(o.budget) ?? o.amountText;
   const d = daysLeft(o);
+  // The BDNS beneficiary field and the text can disagree (ADR 0045): never state one without the other's explanation.
+  const conflict = fit.beneficiariesConflict;
   const elig =
-    fit.isOngEligible === true ? "Pueden pedirla asociaciones y ONG" : fit.isOngEligible === false ? "No parece abierta a ONG" : "No consta si pueden pedirla ONG";
+    conflict === "sin_resolver"
+      ? "Beneficiarios contradictorios: comprobar en las bases"
+      : conflict === "bases"
+        ? "Pueden pedirla entidades sin ánimo de lucro, según las bases"
+        : fit.isOngEligible === true
+          ? "Pueden pedirla asociaciones y ONG"
+          : fit.isOngEligible === false
+            ? "No parece abierta a ONG"
+            : "No consta si pueden pedirla ONG";
 
   const sections = [
     <section key="fit" aria-label="¿Encaja?" className="space-y-4">
@@ -165,12 +176,20 @@ function DrawerBody({ o }: { o: Opportunity }) {
         {o.tipo && <Fact label="Tipo">{o.tipo}</Fact>}
         {o.publishedAt && <Fact label="Publicada">{fmtDate(o.publishedAt)}</Fact>}
         {o.beneficiarios.length > 0 && (
-          <Fact label="Quién puede pedirla" wide>
+          <Fact label={conflict ? "Beneficiarios según la BDNS" : "Quién puede pedirla"} wide>
             {o.beneficiarios.map(tidy).join(" · ")}
+            {conflict && (
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {conflict === "bases"
+                  ? "No cuadra con las bases, que admiten entidades sin ánimo de lucro: mandan las bases."
+                  : "No cuadra con el texto de la convocatoria, que apunta a entidades sin ánimo de lucro. Comprobadlo en las bases."}
+              </span>
+            )}
           </Fact>
         )}
       </dl>
     </section>,
+    o.basesCheck && <BasesSection key="bases" check={o.basesCheck} fallbackUrl={o.basesUrl ?? o.url} />,
     o.history && hasHistory(o.history) && <HistorySection key="history" h={o.history} />,
     o.summary && (
       <section key="summary" className="space-y-2">
@@ -281,6 +300,53 @@ function Fact({ label, children, wide }: { label: string; children: React.ReactN
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd>{children}</dd>
     </div>
+  );
+}
+
+/** «Requisitos de las bases» (ADR 0045): only what the rules found, each quoting the bases; else one honest state. */
+function BasesSection({ check, fallbackUrl }: { check: BasesCheck; fallbackUrl: string }) {
+  const read = check.status === "leidas";
+  const found = read && check.requirements.length > 0;
+  const link = (
+    <a href={check.url ?? fallbackUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline">
+      Abrir las bases <ArrowUpRight className="size-3.5" aria-hidden />
+    </a>
+  );
+  return (
+    <section aria-labelledby="bases-h" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <SectionTitle id="bases-h">Requisitos de las bases</SectionTitle>
+        <Badge variant="outline" className="gap-1 font-medium whitespace-nowrap text-muted-foreground [&>svg]:size-3.5">
+          {found ? <CircleCheck aria-hidden /> : <CircleQuestionMark aria-hidden />}
+          {found ? "Leídos en las bases" : "Sin comprobar"}
+        </Badge>
+      </div>
+      {found ? (
+        <>
+          <ul className="space-y-3">
+            {check.requirements.map((r) => (
+              <li key={r.key} className="flex gap-2">
+                <CircleCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="leading-snug">
+                    <span className="font-medium">{r.label}</span>
+                    <span className="text-xs text-muted-foreground"> · confirmado en las bases</span>
+                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">«{r.quote}»</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">
+            Unas reglas buscan los requisitos que más descartan (ámbito, utilidad pública, cuentas, antigüedad…). Si falta uno, no significa que no se exija. {link}
+          </p>
+        </>
+      ) : (
+        <p className="leading-snug">
+          {read ? "No hemos encontrado requisitos destacados en las bases: revísalas antes de decidir." : "Requisitos sin comprobar: revisa las bases."} {link}
+        </p>
+      )}
+    </section>
   );
 }
 
