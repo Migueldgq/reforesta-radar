@@ -42,6 +42,9 @@ def content_dict(o: OpportunityBase) -> dict[str, Any]:
     data.pop("firstSeenAt", None)
     if not data.get("deadlineEstimated"):  # added later: absent when false, so older rows keep their hash
         data.pop("deadlineEstimated", None)
+    # what the ingest read in the bases (ADR 0046), not what the source says: a failed download one day must not log
+    # a change. `data` is still rewritten on every upsert.
+    data.pop("basesCheck", None)
     return data
 
 

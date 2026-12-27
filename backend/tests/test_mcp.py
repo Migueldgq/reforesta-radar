@@ -24,7 +24,8 @@ from app.ingest.store import SourceRun, write_ingest
 from app.main import app
 from app.mcp import server as mcp_server
 from app.mcp.http import endpoint
-from app.models import FitAnalysis, Opportunity, OpportunityDocument, SourceHealth
+from app.mcp.server import BASES_UNCHECKED
+from app.models import BasesCheck, BasesRequirement, FitAnalysis, Opportunity, OpportunityDocument, SourceHealth
 from app.scoring.score import tier_for
 from app.sources.base import score_raw
 from app.sources.rsc import RSC_PROGRAMMES, to_raw
@@ -50,10 +51,14 @@ def _opp(oid: str, titulo: str, score: int, state: str = "abierta", deadline: st
     return Opportunity(**{**base, **kw}, fit=fit)
 
 
+BASES = BasesCheck(url="https://example.org/bases.pdf", status="leidas", requirements=[
+    BasesRequirement(key="ambito_estatal", label="Ámbito estatal", quote="Ser entidades de ámbito estatal.")
+])  # fmt: skip
+UNREAD = BasesCheck(url=None, status="sin_comprobar")
 CALLS = [
-    _opp("bdns:1", "Ayudas para charcas y anfibios", 70),
+    _opp("bdns:1", "Ayudas para charcas y anfibios", 70, bases_check=BASES),
     _opp("bdns:2", "Subvenciones para humedales", 55, region="Galicia", deadline_estimated=True),
-    _opp("bdns:3", "Proyectos ambientales de la Comunidad de Madrid", 65, "cerrada", "2026-03-01"),
+    _opp("bdns:3", "Proyectos ambientales de la Comunidad de Madrid", 65, "cerrada", "2026-03-01", bases_check=UNREAD),
     _opp("bdns:4", "Educación ambiental en colegios", 45, "sin_fecha", None),
     *[_opp(f"bdns:{n}", f"Convocatoria de relleno {n}", 30) for n in range(10, 70)],
 ]
@@ -323,6 +328,9 @@ async def test_search_filters_pagination_and_caps(engine: AsyncEngine, running: 
                             "nota", "nivel", "motivos", "aviso", "tablero", "url"}  # fmt: skip
         _, closed = await call(c, "buscar_convocatorias", {"estado": ["cerrada"], "texto": "ambientales madrid"})
         assert [r["id"] for r in closed["convocatorias"]] == ["bdns:3"]
+        _, by_code = await call(c, "buscar_convocatorias", {"texto": "bdns:3"})  # search by native code
+        ids = [r["id"] for r in by_code["convocatorias"]]  # word-start match: "bdns:3" also finds "bdns:34"
+        assert "bdns:3" in ids and all(i.startswith("bdns:3") for i in ids)
         _, soon = await call(c, "buscar_convocatorias", {"cierra_antes": "2026-12-31", "fuente": "bdns"})
         assert [r["id"] for r in soon["convocatorias"]] == ["bdns:3"]
         _, gal = await call(c, "buscar_convocatorias", {"territorio": "Galicia", "encaje_minimo": 1})
@@ -335,6 +343,13 @@ async def test_search_filters_pagination_and_caps(engine: AsyncEngine, running: 
         _, detail = await call(c, "ver_convocatoria", {"id": "bdns:1"})
         assert len(detail["resumen"]) <= 1500 and detail["documentos"][0]["url"] == "https://example.org/bases.pdf"
         assert detail["encaje"]["motivos"][0].startswith("Comunidad de Madrid")
+        # requirements read in the bases (ADR 0046): only what was found, each quoting the bases
+        assert detail["requisitosBases"] == {"estado": "leidas", "url": "https://example.org/bases.pdf", "requisitos": [
+            {"requisito": "Ámbito estatal", "cita": "Ser entidades de ámbito estatal.",
+             "estado": "confirmado en las bases"}]}  # fmt: skip
+        _, unchecked = await call(c, "ver_convocatoria", {"id": "bdns:3"})
+        assert unchecked["requisitosBases"] == {"estado": "sin_comprobar", "nota": BASES_UNCHECKED}
+        assert "requisitosBases" not in est  # never read: nothing said
         err, msg = await call(c, "ver_convocatoria", {"id": "bdns:nope"})
         assert err and "no está en el radar" in msg
         _, progs = await call(c, "programas_empresas")

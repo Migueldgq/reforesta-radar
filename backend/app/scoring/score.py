@@ -6,6 +6,7 @@ in settings.timezone, like the TS (`today.setHours(0, 0, 0, 0)` on a Madrid mach
 
 import re
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 from app.config import local_today, settings
 from app.models import Contract, DeadlineState, FitAnalysis, OpportunityKind, Tier, WorkLine
@@ -73,6 +74,13 @@ _LEADER_RUNNING = re.compile(r"funcionamiento|animacion|apoyo a los grupos|gesto
 LEADER_GROUPS_WARNING = "Para los Grupos de Desarrollo Rural (LEADER) de la zona: solo ellos pueden pedirla."
 LEADER_GROUPS_PENALTY = 30
 _PERSONAS_FISICAS = re.compile("personas fisicas que desarrollan")
+# BDNS beneficiary categories of natural persons and companies. When every listed category is one of these and the
+# text points to non-profits, the two disagree (ADR 0046): only the bases settle it.
+_PERSON_OR_BUSINESS = re.compile("personas fisicas|pyme|gran empresa")
+EXPRESS_NON_PROFIT_REASON = "Menciona expresamente entidades sin ánimo de lucro (ONG, asociaciones, fundaciones)."
+BASES_NON_PROFIT_REASON = "Las bases reguladoras admiten entidades sin ánimo de lucro."
+DISCORDANT_BENEF_PREFIX = "Dato discordante: BDNS indica «"
+CONFLICTING_BENEF_PREFIX = "Beneficiarios contradictorios: BDNS indica «"
 
 
 NO_TOPIC_WARNING = "Sin encaje temático: ni el título ni la finalidad hablan de vuestras líneas de trabajo."
@@ -111,6 +119,8 @@ class ScoreInput(Contract):
     texto_plazo: str | None = None
     # fecha_fin_solicitud is an estimate (the source gives a term, not a date): reasons say so (ADR 0029).
     deadline_estimated: bool = False
+    # The regulatory bases, read by the ingest, name non-profits among the beneficiaries (ADR 0046).
+    bases_non_profit: bool = False
 
 
 def tier_for(score: int) -> Tier:
@@ -203,6 +213,27 @@ def short_date(d: date) -> str:
     return f"{d.day} {_MONTHS_SHORT[d.month - 1]} {d.year}"
 
 
+def _only_persons_or_business(beneficiarios: list[str] | None) -> bool:
+    norm = [normalize_text(b) for b in beneficiarios or [] if b.strip()]
+    return bool(norm) and all(_PERSON_OR_BUSINESS.search(b) and "personas juridicas" not in b for b in norm)
+
+
+def _title_only_signal(terms: set[str]) -> str:
+    """ "el título habla de interés general o social" / "… del IRPF" for the title-only terms found."""
+    parts = ["de interés general o social"] if terms - {"irpf"} else []
+    parts += ["del IRPF"] if "irpf" in terms else []
+    return f"el título habla {' y '.join(parts)}"
+
+
+def _ong_signal(terms: set[str]) -> str:
+    """What in the text points to non-profits, said honestly (a title-only "interés social" is not a mention)."""
+    if terms & _EXPLICIT_NON_PROFIT:
+        return "el texto menciona entidades sin ánimo de lucro"
+    if terms <= _TITLE_ONLY_ONG_TERMS:
+        return _title_only_signal(terms)
+    return "el texto menciona asociaciones o fundaciones"
+
+
 def score_convocatoria(inp: ScoreInput, today: date | None = None) -> FitAnalysis:
     topic_text = normalize_text(f"{inp.titulo} {inp.extra_text or ''}")
     title_norm = normalize_text(inp.titulo)
@@ -262,6 +293,7 @@ def score_convocatoria(inp: ScoreInput, today: date | None = None) -> FitAnalysi
 
     # 4. Eligibility for an NGO
     is_ong_eligible: bool | None = None
+    beneficiaries_conflict: Literal["bases", "sin_resolver"] | None = None
     ong_in_benef = any(has_term(benef_text, t) for t in ONG_POSITIVE_TERMS)
     ong_text_terms = {
         t for t in ONG_POSITIVE_TERMS if has_term(title_norm if t in _TITLE_ONLY_ONG_TERMS else topic_text, t)
@@ -282,10 +314,28 @@ def score_convocatoria(inp: ScoreInput, today: date | None = None) -> FitAnalysi
     elif sector and (ong_in_text or ong_in_benef):
         # the generic signal is the sector's associations: no NGO bonus, eligibility unknown
         warnings.append(SECTOR_ASSOCIATIONS_WARNING)
+    elif ong_in_text and _only_persons_or_business(inp.beneficiarios):
+        # the text points to non-profits, the BDNS beneficiary field names only natural persons or companies
+        benef = "; ".join(b.strip().lower() for b in inp.beneficiarios or [] if b.strip())
+        if inp.bases_non_profit:
+            is_ong_eligible = True
+            beneficiaries_conflict = "bases"
+            raw += 14
+            reasons.append(BASES_NON_PROFIT_REASON)
+            warnings.append(f"{DISCORDANT_BENEF_PREFIX}{benef}», pero las bases admiten entidades sin ánimo de lucro.")
+        else:
+            beneficiaries_conflict = "sin_resolver"
+            warnings.append(
+                f"{CONFLICTING_BENEF_PREFIX}{benef}», pero {_ong_signal(ong_text_terms)}. Comprobar en las bases."
+            )
     elif ong_in_text:
         is_ong_eligible = True
         raw += 14
-        reasons.append("Menciona expresamente entidades sin ánimo de lucro (ONG, asociaciones, fundaciones).")
+        if ong_text_terms <= _TITLE_ONLY_ONG_TERMS:  # "interés social" in a title is no mention of non-profits
+            signal = _title_only_signal(ong_text_terms)
+            reasons.append(f"{signal[0].upper()}{signal[1:]}, una línea habitual de ayudas al tercer sector.")
+        else:
+            reasons.append(EXPRESS_NON_PROFIT_REASON)
     elif ong_in_benef:
         is_ong_eligible = True
         raw += 10
@@ -429,6 +479,7 @@ def score_convocatoria(inp: ScoreInput, today: date | None = None) -> FitAnalysi
         warnings=warnings,
         days_remaining=days_remaining,
         deadline_state=deadline_state,
+        beneficiaries_conflict=beneficiaries_conflict,
     )
 
 

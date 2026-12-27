@@ -49,6 +49,11 @@ test("a filter and the search narrow the list", async ({ as, run }) => {
   const rows = list(page).getByRole("table").getByRole("row");
   await expect(rows).toHaveCount(2); // header + the one match
   await expect(rows.nth(1)).toContainText(run.seed.titles[run.seed.search]);
+
+  // by BDNS code: the id is searchable
+  await list(page).getByRole("searchbox", { name: "Buscar" }).fill(run.seed.search.replace(/^bdns:/, ""));
+  await expect(total(page, 1)).toBeVisible();
+  await expect(rows.nth(1)).toContainText(run.seed.titles[run.seed.search]);
 });
 
 test("a row opens the drawer with its score, reasons and warnings", async ({ as }) => {

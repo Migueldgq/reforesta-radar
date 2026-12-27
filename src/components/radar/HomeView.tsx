@@ -1,11 +1,12 @@
 "use client";
 
-import { AlarmClock, ArrowRight, Check, ChevronDown, DoorOpen, EyeOff, Loader2, Repeat, Target, TriangleAlert, UsersRound, X } from "lucide-react";
+import { AlarmClock, ArrowRight, Check, ChevronDown, CircleX, DoorOpen, EyeOff, Loader2, Repeat, Target, TriangleAlert, UsersRound, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { PersonRef } from "@/lib/team";
 import Link from "next/link";
 import { isNeutral } from "./profile";
 import type { Opportunity, OpportunityKind } from "@/lib/opportunity";
+import type { SourceHealth } from "@/lib/types";
 import {
   BUDGET_BUCKETS,
   DEFAULT_FILTERS,
@@ -40,6 +41,7 @@ import {
   type Skip,
   type Triage,
 } from "./model";
+import { failingLabel, failingSentence, failingSources } from "./source-health";
 import { savedBy, useRadar } from "./store";
 import { BarList, WeekBars, type BarRow, type WeekBin } from "./charts";
 import { TerritoryPanel } from "./SpainMap";
@@ -48,6 +50,7 @@ import { ResultsTable } from "./ResultsTable";
 import { ErrorState, PageHeader, ScoreChip } from "./ui";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -97,25 +100,64 @@ export function HomeView() {
   if (!data) return null;
   // First run: the sources are still being read (the store polls until the ingest finishes).
   if (data.ingest?.running && (data.items.length === 0 || !data.lastIngestAt)) return <LoadingHome firstRun />;
+  const failing = failingSources(data.sources);
   return (
     <>
-      {data.ingestStale && data.lastIngestAt && <IngestStaleAlert lastIngestAt={data.lastIngestAt} />}
+      {/* One alert, never two: a stale ingest is the bigger problem and also names the failing sources. */}
+      {data.ingestStale && data.lastIngestAt ? (
+        <IngestStaleAlert lastIngestAt={data.lastIngestAt} failing={failing} />
+      ) : (
+        failing.length > 0 && <FailingSourcesAlert failing={failing} />
+      )}
       <Dashboard items={data.items} fetchedAt={data.fetchedAt} sourceCount={data.sources.length} />
     </>
   );
 }
 
-function IngestStaleAlert({ lastIngestAt }: { lastIngestAt: string }) {
+function IngestStaleAlert({ lastIngestAt, failing }: { lastIngestAt: string; failing: SourceHealth[] }) {
   const [now] = useState(Date.now);
   const h = Math.floor((now - Date.parse(lastIngestAt)) / 3_600_000);
   return (
     <Alert role="status" className="mb-6">
       <TriangleAlert />
       <AlertDescription>
-        Los datos son de hace {h >= 48 ? `${Math.floor(h / 24)} días` : `${h} h`}: la carga diaria no ha terminado bien
-        desde entonces. Avisad a quien mantiene el radar.
+        <p>
+          Los datos son de hace {h >= 48 ? `${Math.floor(h / 24)} días` : `${h} h`}: la carga diaria no ha terminado
+          bien desde entonces. Avisad a quien mantiene el radar.
+        </p>
+        {failing.length > 0 && (
+          <p>
+            {failingSentence(failing)} <FuentesLink />
+          </p>
+        )}
       </AlertDescription>
     </Alert>
+  );
+}
+
+/** Some source failed in the last load (ADR 0047): the list may be missing some of its calls. */
+function FailingSourcesAlert({ failing }: { failing: SourceHealth[] }) {
+  return (
+    <Alert role="status" className="mb-6">
+      <TriangleAlert />
+      <AlertDescription className="gap-2">
+        <Badge variant="outline" className="border-destructive/40 text-destructive">
+          <CircleX aria-hidden />
+          {failingLabel(failing.length)}
+        </Badge>
+        <p>
+          {failingSentence(failing)} <FuentesLink />
+        </p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function FuentesLink() {
+  return (
+    <Link href="/fuentes" className="font-medium text-foreground underline underline-offset-4 hover:no-underline">
+      Ver Fuentes
+    </Link>
   );
 }
 

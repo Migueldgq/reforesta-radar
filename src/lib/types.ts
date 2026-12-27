@@ -71,6 +71,9 @@ export interface FitAnalysis {
   warnings: string[];
   daysRemaining: number | null;
   deadlineState: "abierta" | "proxima" | "cerrada" | "sin_fecha";
+  // BDNS names only natural persons or companies but the text points to non-profits (ADR 0046): "bases" = the bases
+  // admit non-profits (the BDNS field is discordant); "sin_resolver" = not settled, check the bases. Absent otherwise.
+  beneficiariesConflict?: "bases" | "sin_resolver";
   scoreCap?: number; // kind cap the server applied; absent when the kind has none
 }
 

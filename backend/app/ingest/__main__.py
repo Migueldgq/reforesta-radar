@@ -36,6 +36,7 @@ from app.ingest.store import (
     write_ingest,
 )
 from app.models import SourceHealth
+from app.pdf.download import fetch_allowed_pdf
 from app.scoring import SCORING_VERSION
 from app.scoring.rank import clean_items
 from app.sources import SOURCES
@@ -168,7 +169,7 @@ async def main(argv: list[str] | None = None) -> int:
         n = len(jobs)
         print(f"[ingest] leyendo {n} fuente{'s' if n != 1 else ''}… (cada una avisa al terminar)", flush=True)
         async with Http() as http:
-            ctx = SourceContext(http=http, memo=memo)
+            ctx = SourceContext(http=http, memo=memo, download_pdf=fetch_allowed_pdf)
             runs = await asyncio.gather(*(run_source(j, ctx, settings.ingest_source_timeout_s) for j in jobs))
         status = run_status(runs)
         try:

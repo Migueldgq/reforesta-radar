@@ -6,6 +6,7 @@ is read and memoised; only details that fail (or candidates past the MAX_ENRICH 
 built from the search row only.
 """
 
+import asyncio
 import math
 import time
 from datetime import UTC, datetime
@@ -14,7 +15,8 @@ from urllib.parse import quote
 
 from app.config import local_now, settings
 from app.http import map_limit
-from app.models import NivelAdmin, Opportunity, OpportunityDocument, SourceHealth
+from app.models import BasesCheck, BasesRequirement, NivelAdmin, Opportunity, OpportunityDocument, SourceHealth
+from app.pdf.download import is_allowed_pdf_url
 from app.scoring.regions import infer_comunidad_autonoma
 from app.scoring.score import FitAdjust, ScoreInput, estimated_end, score_convocatoria, short_date
 from app.scoring.text import has_term, normalize_text
@@ -34,6 +36,13 @@ RETRIES = 3
 # Details in flight at once (the TS used 8): BDNS is a public service and already answers bursts with 429.
 DETAIL_CONCURRENCY = 4
 PROGRESS_EVERY_S = 15
+# Regulatory bases (ADR 0046): read for the calls the radar keeps, memoised per URL (published bases do not change).
+# The first ingest reads at most BASES_MAX_DOWNLOADS new PDFs within BASES_BUDGET_S; the rest wait for the next one.
+BASES_CONCURRENCY = 3
+BASES_MAX_DOWNLOADS = 120
+BASES_BUDGET_S = 90
+BASES_TTL_S = 90 * DAY_S
+BASES_RETRY_TTL_S = DAY_S  # download failed: try again tomorrow (a page that is not a PDF keeps BASES_TTL_S)
 LITE_WARNING = "Ficha BDNS no cargada en este barrido: abre la convocatoria para ver plazo, tipo y beneficiarios."
 
 
@@ -361,6 +370,50 @@ def raw_to_raw(raw: dict[str, Any]) -> RawOpportunity:
     )
 
 
+async def read_bases(ctx: SourceContext, urls: list[str]) -> dict[str, BasesCheck]:
+    """What each bases PDF says (app.pdf.analyzer.bases_check_from_pdf), by URL. Hosts off the allow-list, failed
+    downloads and anything past the per-run bound are "sin_comprobar"."""
+    # imported here: app.pdf.analyzer imports app.sources (organism names), which imports this module
+    from app.pdf.analyzer import BASES_RULES_VERSION, bases_check_from_pdf
+
+    deadline = time.monotonic() + BASES_BUDGET_S
+    downloads = 0
+
+    async def one(url: str) -> BasesCheck:
+        unchecked = BasesCheck(url=url, status="sin_comprobar", requirements=[])
+        download = ctx.download_pdf
+        if download is None or not is_allowed_pdf_url(url):
+            return unchecked
+
+        async def fetch() -> dict[str, Any] | None:
+            nonlocal downloads
+            if downloads >= BASES_MAX_DOWNLOADS or time.monotonic() > deadline:
+                return None  # not memoised: the next ingest reads it
+            downloads += 1
+            data = await download(url)
+            if data is None:
+                return {**unchecked.to_json(), "retry": True}
+            return (await asyncio.to_thread(bases_check_from_pdf, data, url)).to_json()
+
+        value = await ctx.memo.get(
+            f"bdns:bases:v{BASES_RULES_VERSION}:{url}",
+            lambda v: BASES_RETRY_TTL_S if v.get("retry") else BASES_TTL_S,
+            fetch,
+            persist=True,
+        )
+        return BasesCheck.model_validate(value) if value else unchecked
+
+    checks = await map_limit(urls, BASES_CONCURRENCY, one)
+    return dict(zip(urls, checks, strict=True))
+
+
+def with_bases(item: RawOpportunity, check: BasesCheck) -> RawOpportunity:
+    """The item with its bases check, scored knowing whether the bases admit non-profits."""
+    non_profit = any(r.key == "sin_animo_lucro" for r in check.requirements)
+    score_input = item.score_input.model_copy(update={"bases_non_profit": non_profit})
+    return item.model_copy(update={"bases_check": check, "score_input": score_input})
+
+
 class _Progress:
     """A log line every PROGRESS_EVERY_S while the details load, so the ingest log is not silent for minutes."""
 
@@ -372,6 +425,11 @@ class _Progress:
         if time.monotonic() - self.last >= PROGRESS_EVERY_S and self.done < self.total:
             self.last = time.monotonic()
             print(f"[ingest] bdns: {self.done}/{self.total} fichas leídas…", flush=True)
+
+
+_OPTIMISTIC = BasesCheck(url=None, status="leidas", requirements=[
+    BasesRequirement(key="sin_animo_lucro", label="", quote="")
+])  # fmt: skip
 
 
 class BdnsSource(Source):
@@ -417,10 +475,22 @@ class BdnsSource(Source):
 
         items: list[RawOpportunity] = []
         failed = 0
+        full: list[tuple[int, str | None]] = []  # (index in items, urlBasesReguladoras) of the items with a detail
         for raw, d in zip(to_enrich, details, strict=True):
+            if d is not None:
+                full.append((len(items), d.get("urlBasesReguladoras") or None))
             items.append(detail_to_raw(raw, d, now) if d is not None else raw_to_raw(raw))
             if d is None:
                 failed += 1
+        # Bases only for what the radar keeps (judged as if the bases admitted non-profits: the best case)
+        wanted = [(i, url) for i, url in full if self.keep(score_raw(with_bases(items[i], _OPTIMISTIC)))]
+        urls = list(dict.fromkeys(url for _, url in wanted if url))
+        try:  # the budget only stops new downloads; this also bounds PDFs still being read
+            checks = await asyncio.wait_for(read_bases(ctx, urls), BASES_BUDGET_S + 30)
+        except TimeoutError:
+            checks = {u: BasesCheck(url=u, status="sin_comprobar") for u in urls}
+        for i, url in wanted:
+            items[i] = with_bases(items[i], checks[url] if url else BasesCheck(url=None, status="sin_comprobar"))
         # The health note counts the kept lite items: score them here, never stored.
         lite_items = [raw_to_raw(raw) for raw in not_enriched]
         items.extend(lite_items)

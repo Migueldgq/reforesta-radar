@@ -20,7 +20,7 @@ from starlette.datastructures import UploadFile
 from app.api.state import disabled_sources, iso, read_histories
 from app.models import Opportunity
 from app.pdf.analyzer import PdfAnalysisResult, analyze_text, bdns_number, read_pdf
-from app.pdf.download import MAX_PDF_BYTES, BlockedUrl, LruCache, download_pdf
+from app.pdf.download import ALLOWED_HOSTS, MAX_PDF_BYTES, BlockedUrl, LruCache, download_pdf
 from app.scoring.rank import adjusted_fit
 
 log = logging.getLogger(__name__)
@@ -33,24 +33,6 @@ SAMPLE_FILES: dict[str, tuple[str, str]] = {
     "madrid": ("comunidad-madrid-orden-1689-2026.pdf", "Comunidad de Madrid · Orden 1689/2026.pdf"),
     "miteco": ("miteco-convocatoria-923290.pdf", "MITECO · BDNS 923290.pdf"),
 }
-
-ALLOWED_HOSTS = frozenset(
-    {
-        "www.boe.es",
-        "boe.es",
-        "www.infosubvenciones.es",
-        "www.bocm.es",
-        "bocm.es",
-        "www.xunta.gal",
-        "xunta.gal",
-        "fundacion-biodiversidad.es",
-        "www.fundacion-biodiversidad.es",
-        "ec.europa.eu",
-        "api.tech.ec.europa.eu",
-        "contrataciondelestado.es",
-        "www.contrataciondelestado.es",
-    }
-)
 
 NOT_PDF_ERROR = (
     "El documento oficial no es un PDF con texto (puede ser un Word, una imagen o un enlace). "

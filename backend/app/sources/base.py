@@ -10,6 +10,7 @@ A connector MAY call `score_convocatoria` to decide what to fetch (BOE and BDNS 
 fetching details, exactly like the TS); that pre-score is never stored.
 """
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import ClassVar
@@ -65,6 +66,9 @@ class FetchResult:
 class SourceContext:
     http: Http
     memo: Memo
+    # PDF download for the BDNS regulatory bases (ADR 0046): app.pdf.download.fetch_allowed_pdf in the ingest. None
+    # (tests, the history step) never downloads: the bases stay "sin comprobar".
+    download_pdf: Callable[[str], Awaitable[bytes | None]] | None = None
 
 
 class Source:

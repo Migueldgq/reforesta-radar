@@ -11,7 +11,7 @@ from typing import Literal
 
 from pypdf import PdfReader
 
-from app.models import Contract, FitAnalysis, Opportunity
+from app.models import BasesCheck, BasesRequirement, Contract, FitAnalysis, Opportunity
 from app.scoring.score import ScoreInput, score_convocatoria
 from app.scoring.text import normalize_text
 from app.sources.names import organism_name
@@ -215,3 +215,94 @@ def analyze_text(total_pages: int, text: str, file_name: str, call: Opportunity 
 
 def analyze_pdf_bytes(data: bytes, file_name: str, call: Opportunity | None = None) -> PdfAnalysisResult:
     return analyze_text(*read_pdf(data), file_name, call)
+
+
+# ---------- decisive requirements of the regulatory bases (ADR 0046) ----------
+
+# Bump when the rules below change: the ingest memoises their result per bases URL under this version.
+BASES_RULES_VERSION = 1
+
+# Page furniture of the BOE and of most official journals, dropped before splitting into sentences.
+_FURNITURE = re.compile(
+    r"^(BOLET[IÍ]N OFICIAL D[EO].*|N[uú]m\. \d+ .*P[aá]g\. \d+|cve: .*|Verificable en .*|D\.L\.: .*|"
+    r"https?://\S+|P[aá]gina \d+( de \d+)?)$",
+    re.IGNORECASE,
+)
+# A requirement is one sentence, or one numbered item ("1.º) Estar legalmente constituidas…") of a list.
+_ITEM_START = re.compile(r"\s+(?=\d{1,2}\.\s?[ºª]\)\s)")
+_ITEM_PREFIX = re.compile(r"^(\d{1,2}\.\s?[ºª]\)|[a-h]\))\s*")
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_NUM = r"(\d{1,2}|un|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)"
+# Never quote a sentence that excludes or that only says how the grant is justified.
+_NOT_A_REQUIREMENT = re.compile(r"\bexclui|\bexcluid|\bno podran\b|quedan fuera|cuenta justificativa")
+
+# (key, label, pattern on the normalised sentence), in display order. Each label is quoted once, from the first
+# sentence that matches. Only what is written: nothing is assumed when a rule finds no sentence.
+_BASES_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("ambito_estatal", "Ámbito estatal", re.compile(
+        r"\b(entidades|organizaciones|asociaciones|fundaciones|ong)\b[^.]{0,120}\bambito (de actuacion )?"
+        r"(estatal|nacional)\b")),
+    ("utilidad_publica", "Declaración de utilidad pública", re.compile(
+        r"declarad[ao]s? de utilidad publica|declaracion de utilidad publica")),
+    ("auditoria", "Cuentas auditadas", re.compile(
+        r"auditoria (externa|de (las )?cuentas)|cuentas (anuales )?auditadas|control de auditoria")),
+    ("cuentas_depositadas", "Cuentas anuales depositadas", re.compile(
+        r"depositad[ao]s (sus |las )?cuentas anuales|cuentas anuales[^.]{0,60}\bdepositad")),
+    ("antiguedad", "Antigüedad o años de actividad", re.compile(
+        rf"\b{_NUM}\s+(anos|ejercicios)\b[^.]{{0,40}}\b(anteriores|de antiguedad|de actividad|de experiencia|"
+        rf"de existencia)\b|\b(antiguedad|actividad acreditada|experiencia acreditada)\b[^.]{{0,60}}\b{_NUM}\s+anos?\b|"
+        rf"\bconstituid[ao]s? con (al menos|un minimo de) {_NUM}\s+anos?\b")),
+    ("registro", "Inscripción en un registro", re.compile(
+        r"\b(estar|hallarse|figurar|encontrarse)( debidamente)? inscrit[ao]s?\b[^.]{0,80}\bregistros?\b|"
+        r"\binscrit[ao]s? en el registro (nacional|general|de asociaciones|de fundaciones|de entidades)")),
+    ("sin_animo_lucro", "Sin ánimo de lucro", re.compile(
+        r"carecer de (fines|animo) de lucro|"
+        r"(ser|tratarse de|estar constituid[ao]s? como) (entidades?|asociaciones?|fundaciones?)( privadas?)? "
+        r"sin (animo|fines) de lucro|"
+        r"(beneficiari|podran (solicitar|ser|obtener|acceder|concurrir))[^.]{0,200}(sin (animo|fines) de lucro|"
+        r"tercer sector|organizaciones no gubernamentales|entidades no lucrativas)")),
+    ("sede", "Sede o domicilio", re.compile(
+        r"\b(tener|disponer de|contar con)( su)? (domicilio|sede)( social| fiscal)?\b|"
+        r"\bdomicilio (social|fiscal) en\b")),
+)  # fmt: skip
+
+
+def _bases_units(text: str) -> list[str]:
+    lines = [ln for ln in text.split("\n") if not _FURNITURE.match(ln.strip())]
+    # control characters (a NUL from a broken font) would make Postgres reject the jsonb they are stored in
+    flat = re.sub(r"\s+", " ", _CONTROL.sub(" ", " ".join(lines)))
+    units = []
+    # sentence ends, and a colon that opens a list ("…los siguientes requisitos: Estar inscritas…")
+    for sentence in re.split(r"(?<=[.;])\s+|(?<=:)\s+(?=[A-ZÁÉÍÓÚ])", flat):
+        for item in _ITEM_START.split(sentence):
+            unit = _ITEM_PREFIX.sub("", item.strip())
+            if 20 <= len(unit) <= 500:
+                units.append(unit)
+    return units
+
+
+def extract_bases_requirements(text: str) -> list[BasesRequirement]:
+    """Decisive requirements stated in the bases text: only those a rule finds, each with the sentence it quotes."""
+    found: dict[str, BasesRequirement] = {}
+    for unit in _bases_units(text):
+        norm = normalize_text(unit)
+        if _NOT_A_REQUIREMENT.search(norm):
+            continue
+        for key, label, pattern in _BASES_RULES:
+            if key not in found and pattern.search(norm):
+                found[key] = BasesRequirement(key=key, label=label, quote=unit)
+    return [found[key] for key, _, _ in _BASES_RULES if key in found]
+
+
+def bases_check_from_pdf(data: bytes, url: str | None) -> BasesCheck:
+    """What the bases PDF says ("leidas"), or "sin_comprobar" when it is not a PDF or has no extractable text."""
+    unchecked = BasesCheck(url=url, status="sin_comprobar", requirements=[])
+    if b"%PDF" not in data[:1024]:
+        return unchecked
+    try:
+        _, text = read_pdf(data)
+    except Exception:  # noqa: BLE001 - any broken PDF is just "not checked"
+        return unchecked
+    if not text.strip():  # a scan: nothing read, which is not "no requirements"
+        return unchecked
+    return BasesCheck(url=url, status="leidas", requirements=extract_bases_requirements(text))
