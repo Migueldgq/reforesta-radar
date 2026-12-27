@@ -43,7 +43,7 @@ choque entre el texto y el campo de la BDNS: 903544, 928031, 921289 y 923784.
   - si no hay PDF, no se puede descargar o no tiene texto, el estado es «sin_comprobar» para toda la ficha. No hay
     una lista fija de requisitos «pendientes» ni nada propio de MITECO.
 - **Caché.** El resultado se guarda en `fetch_cache` (0021) con la clave `bdns:bases:v{BASES_RULES_VERSION}:{url}`:
-  90 días si se leyó y 1 día si no. Cada ingesta descarga como mucho 120 bases nuevas en 90 s; lo que falte queda
+  90 días si se leyó o no era un PDF, y 1 día si falló la descarga. Cada ingesta descarga como mucho 120 bases nuevas en 90 s; lo que falte queda
   para la siguiente. `basesCheck` no entra en el hash de contenido, así que una descarga fallida no cuenta como un
   cambio de la convocatoria.
 - **Sin migración.** `basesCheck` vive en la columna `data` (jsonb) de `opportunities`.
@@ -62,6 +62,8 @@ choque entre el texto y el campo de la BDNS: 903544, 928031, 921289 y 923784.
   y provinciales quedan «sin comprobar»: menos cobertura a cambio de no descargar de sitios arbitrarios.
 - Las reglas buscan palabras: pueden no ver un requisito redactado de otra forma. La ficha lo avisa: que falte uno no
   significa que no se exija.
+- Las reglas no distinguen líneas: en 923290 «Sede o domicilio» se cita de la Línea B aunque la convocatoria es de la
+  Línea A, y una misma frase puede citarse para dos requisitos (utilidad pública y registro).
 - La primera ingesta tras desplegar tarda hasta 90 s más en BDNS.
 - 921289 y 923784 también quedan en «no consta». En la paridad no cuentan porque ya llevaban el aviso de 0040.
 

@@ -318,7 +318,7 @@ function BasesSection({ check, fallbackUrl }: { check: BasesCheck; fallbackUrl: 
         <SectionTitle id="bases-h">Requisitos de las bases</SectionTitle>
         <Badge variant="outline" className="gap-1 font-medium whitespace-nowrap text-muted-foreground [&>svg]:size-3.5">
           {found ? <CircleCheck aria-hidden /> : <CircleQuestionMark aria-hidden />}
-          {found ? "Leídos en las bases" : "Sin comprobar"}
+          {found ? "Leídos en las bases" : read ? "Leídas, sin hallazgos" : "Sin comprobar"}
         </Badge>
       </div>
       {found ? (
