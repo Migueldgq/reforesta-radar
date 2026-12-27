@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "TZ=Europe/Madrid node --test 'src/**/*.test.ts'",
     "e2e": "npm run e2e:up && npm run e2e:test; status=$?; npm run e2e:down; exit $status",
     "e2e:up": "docker compose -p radar-e2e --env-file e2e/e2e.env -f docker-compose.yml -f e2e/docker-compose.e2e.yml up -d --build --wait",
     "e2e:test": "playwright test",

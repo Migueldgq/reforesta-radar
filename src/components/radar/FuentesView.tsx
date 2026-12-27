@@ -14,39 +14,41 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { fmtAgo } from "./model";
+import { sourceState } from "./source-health";
 import { useRadar } from "./store";
 
 function StatusBadge({ s }: { s: SourceHealth }) {
-  if (s.status === "error")
+  // Same classification Inicio and the sidebar count failures with (source-health.ts, ADR 0046).
+  const state = sourceState(s);
+  if (state === "error")
     return (
       <Badge variant="outline" className="border-destructive/40 text-destructive">
         <CircleX aria-hidden />
         Error
       </Badge>
     );
-  if (s.status === "disabled")
+  if (state === "disabled")
     return (
       <Badge variant="outline" className="text-muted-foreground">
         <CircleSlash aria-hidden />
         Desactivada
       </Badge>
     );
-  // The company programmes are a hand-made list: "partial" there means it is due for a review.
-  if (s.status === "partial" && s.id === "rsc")
+  if (state === "review")
     return (
       <Badge variant="outline">
         <Clock aria-hidden />
         Por revisar
       </Badge>
     );
-  if (s.status === "partial")
+  if (state === "partial")
     return (
       <Badge variant="outline">
         <CircleAlert aria-hidden />
         Parcial
       </Badge>
     );
-  if (s.count === 0)
+  if (state === "empty")
     return (
       <Badge variant="outline" className="text-muted-foreground">
         <CircleMinus aria-hidden />
