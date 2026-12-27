@@ -56,6 +56,9 @@ class FitAnalysis(Contract):
     warnings: list[str]
     days_remaining: int | None
     deadline_state: DeadlineState
+    # BDNS names only natural persons or companies while the text points to non-profits (ADR 0045): "bases" = the
+    # bases confirm non-profits (eligible, BDNS field flagged as discordant); "sin_resolver" = not confirmed (unknown).
+    beneficiaries_conflict: Literal["bases", "sin_resolver"] | None = Field(default=None, exclude_if=_absent_if_none)
     # Ceiling for any bonus added on top of this fit (the team's Perfil): the kind caps of tenders, bulletin notices,
     # Horizon topics and university calls (app.scoring.rank.kind_ceiling). Absent when the kind has no cap.
     score_cap: int | None = Field(default=None, exclude_if=_absent_if_none)
@@ -80,6 +83,23 @@ class RscInfo(Contract):
     timing: str | None  # when the next edition may open
     verified_on: str  # YYYY-MM-DD
     unverified: str | None  # what could not be checked, if anything
+
+
+class BasesRequirement(Contract):
+    """A decisive requirement found in the regulatory bases by rules (app/pdf/analyzer.py, ADR 0045)."""
+
+    key: str  # "ambito_estatal", "utilidad_publica"...
+    label: str  # short Spanish label
+    quote: str  # the sentence of the bases that states it
+
+
+class BasesCheck(Contract):
+    """What the ingest read in a BDNS call's regulatory bases. "leidas": the PDF was read and `requirements` lists only
+    what the rules found (possibly nothing); "sin_comprobar": no PDF, not downloadable or no text."""
+
+    url: str | None
+    status: Literal["leidas", "sin_comprobar"]
+    requirements: list[BasesRequirement] = []
 
 
 class OpportunityBase(Contract):
@@ -108,6 +128,7 @@ class OpportunityBase(Contract):
     documents: list[OpportunityDocument] = []
     summary: str | None = None
     rsc: RscInfo | None = Field(default=None, exclude_if=_absent_if_none)
+    bases_check: BasesCheck | None = Field(default=None, exclude_if=_absent_if_none)  # BDNS only (ADR 0045)
 
 
 class EditionAwards(Contract):
