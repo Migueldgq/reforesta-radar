@@ -25,6 +25,25 @@ from app.config import settings
 log = logging.getLogger(__name__)
 
 MAX_PDF_BYTES = 15 * 1024 * 1024
+# Hosts whose PDFs may be fetched: URLs typed by a user in «Analizar PDF» and the regulatory bases that BDNS links
+# (ADR 0019, ADR 0045). Every hop is still checked by download_pdf.
+ALLOWED_HOSTS = frozenset(
+    {
+        "www.boe.es",
+        "boe.es",
+        "www.infosubvenciones.es",
+        "www.bocm.es",
+        "bocm.es",
+        "www.xunta.gal",
+        "xunta.gal",
+        "fundacion-biodiversidad.es",
+        "www.fundacion-biodiversidad.es",
+        "ec.europa.eu",
+        "api.tech.ec.europa.eu",
+        "contrataciondelestado.es",
+        "www.contrataciondelestado.es",
+    }
+)
 MAX_ENTRIES = 50
 MAX_REDIRECTS = 5
 _DEFAULT_PORT = {"http": 80, "https": 443}
@@ -82,6 +101,27 @@ async def resolve_public(host: str, port: int) -> str:
     if not addrs or not all(_is_public(a) for a in addrs):
         raise BlockedUrl(f"{host} resolves to a non-public address")
     return str(addrs[0])
+
+
+def is_allowed_pdf_url(url: str) -> bool:
+    """http(s) URL on an ALLOWED_HOSTS host (no network)."""
+    try:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, TypeError):
+        return False
+    return parsed.scheme in ("http", "https") and parsed.host in ALLOWED_HOSTS
+
+
+async def fetch_allowed_pdf(url: str) -> bytes | None:
+    """Bytes of a PDF on an allowed host, or None (host not allowed, blocked hop, too large, network/HTTP error)."""
+    if not is_allowed_pdf_url(url):
+        return None
+    try:
+        data = await download_pdf(url)
+    except BlockedUrl as e:
+        log.info("PDF download blocked (%s): %s", e, url)
+        return None
+    return data if isinstance(data, bytes) else None
 
 
 def check_url(url: httpx.URL) -> None:

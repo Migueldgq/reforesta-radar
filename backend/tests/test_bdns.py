@@ -16,6 +16,7 @@ from app.sources.base import SourceContext, score_raw
 from app.sources.memo import Memo
 
 FIXTURES = Path(__file__).parent / "fixtures" / "bdns"
+BASES_PDF = Path(__file__).parent / "fixtures" / "bases" / "BOE-A-2023-17623.pdf"
 GOLDEN = {
     i["id"]: i for i in json.loads((Path(__file__).parent / "golden" / "oportunidades.json").read_text())["items"]
 }
@@ -57,8 +58,15 @@ async def test_bdns_fetch_maps_and_scores_like_ts(monkeypatch: pytest.MonkeyPatc
     seen: list[httpx.URL] = []
     memo = Memo()
     source = bdns.BdnsSource()
+    bases_asked: list[str] = []
+
+    async def download_pdf(url: str) -> bytes | None:
+        """The bases of 923290 (Orden TED/898/2023, ADR 0045); any other bases fail to download."""
+        bases_asked.append(url)
+        return BASES_PDF.read_bytes() if url.endswith("BOE-A-2023-17623.pdf") else None
+
     async with Http(transport=bdns_transport(seen)) as http:
-        result = await source.fetch(SourceContext(http=http, memo=memo))
+        result = await source.fetch(SourceContext(http=http, memo=memo, download_pdf=download_pdf))
 
     # the search URL is built like the TS (encodeURIComponent) and the second page is read
     assert any("fechaDesde=15%2F11%2F2025&descripcion=medio%20ambiente&page=1" in str(u) for u in seen)
@@ -113,12 +121,24 @@ async def test_bdns_fetch_maps_and_scores_like_ts(monkeypatch: pytest.MonkeyPatc
     assert not source.keep(o)
 
     # details are memoised with the TS keys (fetch_cache shared by both backends): 24 h with an end date, else 3 h
-    persisted = {m.key: m for m in memo.persisted_since(0)}
+    persisted = {m.key: m for m in memo.persisted_since(0) if m.key.startswith("bdns:detail:")}
     assert set(persisted) == {f"bdns:detail:{n}" for n in DETAILS}
     ttl_h = {k: round((m.expires_at - time.time()) / 3600) for k, m in persisted.items()}
     assert ttl_h["bdns:detail:904719"] == 24  # fechaFinSolicitud 2026-06-08
     assert ttl_h["bdns:detail:907977"] == 3  # no fechaFinSolicitud
     assert persisted["bdns:detail:904719"].value == json.loads(_fixture("detail-904719.json"))  # raw detail JSON
+
+    # Bases (ADR 0045): read only for the calls the radar keeps, from urlBasesReguladoras on an allowed host (907977's
+    # gva.es and the dropped 923042 are not asked for); a failed download leaves the requirements unchecked
+    assert sorted(bases_asked) == [
+        "https://www.bocm.es/boletin/CM_Orden_BOCM/2024/07/26/BOCM-20240726-20.PDF",
+        "https://www.boe.es/boe/dias/2023/07/31/pdfs/BOE-A-2023-17623.pdf",
+    ]
+    checks = {n: by_id[f"bdns:{n}"].bases_check for n in ("904719", "907977", "923290")}
+    assert checks["904719"] is not None and checks["904719"].status == "sin_comprobar"
+    assert checks["907977"] is not None and checks["907977"].status == "sin_comprobar"
+    assert checks["923290"] is not None and checks["923290"].status == "leidas"
+    assert by_id["bdns:923042"].bases_check is None
 
 
 async def test_bdns_past_safety_bound_are_search_only(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -3,17 +3,27 @@
 Fixture: the bases of MITECO BDNS 923290, Orden TED/898/2023 (BOE-A-2023-17623, public BOE document, downloaded once).
 """
 
+import json
 import zlib
+from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
 
+from app.config import settings
+from app.http import Http
 from app.models import BasesCheck
 from app.pdf.analyzer import bases_check_from_pdf, extract_bases_requirements, read_pdf
+from app.scoring.rank import adjusted_fit
+from app.sources import bdns
+from app.sources.base import SourceContext, score_raw
+from app.sources.memo import Memo
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BASES_PDF = FIXTURES / "bases" / "BOE-A-2023-17623.pdf"
 BASES_URL = "https://www.boe.es/boe/dias/2023/07/31/pdfs/BOE-A-2023-17623.pdf"
+DETAIL_923290 = json.loads((FIXTURES / "bdns" / "detail-923290.json").read_text())
 
 
 def _minimal_pdf(text: str) -> bytes:
@@ -80,3 +90,79 @@ def test_bases_that_exclude_non_profits_do_not_confirm_them() -> None:
 @pytest.mark.parametrize("data", [b"<html>no es un pdf</html>", b"%PDF-1.4 roto"])
 def test_unreadable_bases_are_unchecked(data: bytes) -> None:
     assert bases_check_from_pdf(data, "u") == BasesCheck(url="u", status="sin_comprobar", requirements=[])
+
+
+# ---------- BDNS connector ----------
+
+NOW = datetime(2026, 11, 15, 12, 0, tzinfo=settings.tz)
+
+
+def _transport() -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        p = request.url.params
+        if request.url.path.endswith("/convocatorias/busqueda") and p.get("descripcion") == "medio ambiente":
+            row = {k: DETAIL_923290.get(k) for k in ("descripcion", "fechaRecepcion")}
+            ministry = "MINISTERIO PARA LA TRANSICIÓN ECOLÓGICA Y EL RETO DEMOGRÁFICO"
+            item = {**row, "numeroConvocatoria": "923290", "nivel1": "ESTADO", "nivel2": ministry,
+                    "nivel3": "DIRECCIÓN GENERAL DE SERVICIOS"}  # fmt: skip
+            return httpx.Response(200, json={"content": [item] if p["page"] == "0" else [], "totalElements": 1})
+        if request.url.path.endswith("/convocatorias") and p.get("numConv") == "923290":
+            return httpx.Response(200, json=DETAIL_923290)
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handler)
+
+
+async def _fetch_923290(monkeypatch: pytest.MonkeyPatch, download: object) -> tuple[object, Memo, list[str]]:
+    monkeypatch.setattr(bdns, "local_now", lambda: NOW)
+    memo, asked = Memo(), []
+
+    async def fake(url: str) -> bytes | None:
+        asked.append(url)
+        return await download(url)  # type: ignore[operator]
+
+    async with Http(transport=_transport()) as http:
+        result = await bdns.BdnsSource().fetch(SourceContext(http=http, memo=memo, download_pdf=fake))
+    [item] = [r for r in result.items if r.id == "bdns:923290"]
+    return score_raw(item, NOW.date()), memo, asked
+
+
+async def test_ingest_reads_the_bases_and_resolves_the_contradiction(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def download(url: str) -> bytes | None:
+        return BASES_PDF.read_bytes()
+
+    o, memo, asked = await _fetch_923290(monkeypatch, download)
+    assert asked == [BASES_URL]  # urlBasesReguladoras only, never the sede electrónica
+    assert o.bases_check is not None and o.bases_check.status == "leidas" and o.bases_check.url == BASES_URL
+    assert {"ambito_estatal", "utilidad_publica", "auditoria", "antiguedad"} <= {
+        r.key for r in o.bases_check.requirements
+    }
+    assert o.fit.is_ong_eligible is True and o.fit.beneficiaries_conflict == "bases"
+    # the derived result (not the PDF) is memoised and persisted, so the next ingest does not download it again
+    [entry] = [m for m in memo.persisted_since(0) if m.key.startswith("bdns:bases:")]
+    assert entry.value["status"] == "leidas"
+    assert "basesCheck" in o.to_json()
+    assert (adjusted_fit(o).score, adjusted_fit(o).tier) == (77, "alto")  # as before this change
+
+
+async def test_ingest_without_bases_marks_requirements_unchecked(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def download(url: str) -> bytes | None:
+        return None  # network or HTTP failure
+
+    o, _, _ = await _fetch_923290(monkeypatch, download)
+    assert o.bases_check == BasesCheck(url=BASES_URL, status="sin_comprobar", requirements=[])
+    assert o.fit.is_ong_eligible is None and o.fit.beneficiaries_conflict == "sin_resolver"
+    # still "alto" as listed (with the territory fit, ADR 0007): in the landing demo and in «Próximas ediciones»
+    assert (adjusted_fit(o).score, adjusted_fit(o).tier) == (63, "alto")
+
+
+async def test_bases_on_a_host_outside_the_allow_list_are_not_downloaded(monkeypatch: pytest.MonkeyPatch) -> None:
+    detail = {**DETAIL_923290, "urlBasesReguladoras": "https://intranet.example.org/bases.pdf"}
+    monkeypatch.setitem(DETAIL_923290, "urlBasesReguladoras", detail["urlBasesReguladoras"])
+
+    async def download(url: str) -> bytes | None:
+        raise AssertionError("must not download")
+
+    o, _, asked = await _fetch_923290(monkeypatch, download)
+    assert asked == []
+    assert o.bases_check is not None and o.bases_check.status == "sin_comprobar"
