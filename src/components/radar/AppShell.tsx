@@ -28,7 +28,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AccountMenu } from "@/components/auth/AccountMenu";
 import { SessionGate, useSession } from "@/components/auth/session";
 import { isPublicPath } from "@/lib/api";
-import { DEFAULT_FILTERS, EMPTY_DIMS, fmtFreshness, matches, PLAZO_LABELS, quickFilters, quickOn, type QuickKey } from "./model";
+import { DEFAULT_FILTERS, EMPTY_DIMS, matches, PLAZO_LABELS, quickFilters, quickOn, type QuickKey } from "./model";
+import { failingLabel, failingSources, fmtFreshness, freshnessLabel } from "./source-health";
 import { RadarProvider, useRadar } from "./store";
 import { DetailDrawer } from "./Drawer";
 import { Notices } from "./Notices";
@@ -90,7 +91,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 function OfflineNotice() {
   const { offline, data } = useRadar();
   if (!offline) return null;
-  const when = data ? fmtFreshness(data.lastIngestAt ?? data.fetchedAt).replace(/^Datos /, "") : null;
+  const failing = data ? failingSources(data.sources).length : 0;
+  const when = data
+    ? fmtFreshness(data.lastIngestAt ?? data.fetchedAt).replace(/^Datos /, "") + (failing ? ` (${failingLabel(failing)})` : "")
+    : null;
   return (
     <div role="status" className="border-b bg-amber-50 px-4 py-2.5 text-sm text-amber-950 sm:px-6 lg:px-10">
       <p className="mx-auto flex max-w-[1280px] items-start gap-2">
@@ -261,8 +265,9 @@ function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter>
-        <p className="truncate px-2 py-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-          {data ? fmtFreshness(data.lastIngestAt ?? data.fetchedAt) : loading ? "Cargando…" : "Sin datos"}
+        {/* No truncate: the failing count at the end must not be the part cut off (it may wrap to a second line). */}
+        <p className="px-2 py-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden" data-testid="frescura">
+          {data ? freshnessLabel(data.lastIngestAt ?? data.fetchedAt, data.sources) : loading ? "Cargando…" : "Sin datos"}
         </p>
         <SidebarMenu>
           <SidebarMenuItem>

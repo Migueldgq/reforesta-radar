@@ -68,6 +68,7 @@ jobs:
       - run: npx next typegen # route types (LayoutProps, PageProps) that tsc needs before a build
       - run: npx tsc --noEmit
       - run: npm run lint
+      - run: npm test
       - run: npm run build
 
   # Playwright against the whole app with seeded data (e2e/README.md, ADR 0038). On the runner without Docker images:
