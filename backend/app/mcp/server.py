@@ -71,6 +71,10 @@ Asociación Reforesta, una ONG ambiental de Madrid. Solo lectura: no puedes camb
 - `cierreEstimado: true`: la fuente no da la fecha de cierre, solo el plazo («10 días hábiles desde la
   publicación»), y `cierre` es una estimación (puede desviarse unos días). Dilo así («hacia el 18 de noviembre,
   fecha estimada») y pide confirmarla en el extracto oficial; nunca la des como fecha exacta.
+- `requisitosBases` (BDNS): requisitos decisivos que unas reglas han encontrado en las bases reguladoras, cada uno con
+  la frase que lo dice. Solo lista lo encontrado: que falte uno no significa que no se exija. Con `sin_comprobar` no
+  se pudieron leer: dilo y remite a las bases. `beneficiariosContradictorios`: el campo de beneficiarios de la BDNS no
+  cuadra con el texto («bases»: las bases lo resuelven; «sin_resolver»: hay que comprobarlo en las bases).
 - Di de cuándo son los datos (`fuentes`) y enlaza siempre la url oficial: las bases mandan sobre el radar.
 - El tablero del equipo (`tablero_equipo`, estado y notas en `ver_convocatoria`) solo se ve con sesión iniciada en la
   dirección del equipo (/mcp/equipo) o con un token personal.
@@ -355,6 +359,29 @@ async def buscar_convocatorias(
     return _result(data)
 
 
+BASES_UNCHECKED = "Requisitos sin comprobar: revisa las bases."
+
+
+def _bases(o: Opportunity) -> dict[str, Any] | None:
+    """Decisive requirements read in the bases by rules (ADR 0045): only those found, each quoting the bases."""
+    c = o.bases_check
+    if c is None:
+        return None
+    if c.status == "sin_comprobar":
+        return _compact({"estado": "sin_comprobar", "nota": BASES_UNCHECKED, "url": c.url})
+    return _compact(
+        {
+            "estado": "leidas",
+            "url": c.url,
+            "requisitos": [
+                {"requisito": r.label, "cita": _cap(r.quote, 500), "estado": "confirmado en las bases"}
+                for r in c.requirements
+            ],
+            "nota": None if c.requirements else "Las reglas no han encontrado requisitos destacados: revisa las bases.",
+        }
+    )
+
+
 def _detail(o: Opportunity) -> dict[str, Any]:
     f = o.fit
     history = None
@@ -400,6 +427,8 @@ def _detail(o: Opportunity) -> dict[str, Any]:
                     "avisos": [_cap(w, 300) for w in f.warnings[:12]],
                     "competitiva": f.is_competitive,
                     "ongElegible": f.is_ong_eligible,
+                    # "bases": las bases admiten ONG aunque BDNS diga otra cosa; "sin_resolver": contradicción abierta
+                    "beneficiariosContradictorios": f.beneficiaries_conflict,
                     "fuenteHabitual": f.manual_source_match,
                 }
             ),
@@ -409,6 +438,7 @@ def _detail(o: Opportunity) -> dict[str, Any]:
             ],
             "historial": history,
             "programa": o.rsc.to_json() if o.rsc else None,
+            "requisitosBases": _bases(o),
             "revisionIA": _ai(o),
         }
     )
@@ -450,7 +480,8 @@ async def ver_convocatoria(
     Devuelve lo que muestra la ficha de la web: nota con todos sus motivos y avisos, fechas (publicada, abre, cierra,
     días restantes), importe, beneficiarios, resumen, documentos (título y url), el programa si es de una empresa y
     el historial de ediciones anteriores (BDNS): cuándo suele abrir, plazo habitual, quién ganó (solo recuentos por
-    tipo de entidad), si Reforesta ganó y cuánto, y ONG afines entre los ganadores, y la revisión por IA si la hay
+    tipo de entidad), si Reforesta ganó y cuánto, y ONG afines entre los ganadores, los requisitos decisivos leídos en
+    las bases (`requisitosBases`, citando la frase) y la revisión por IA si la hay
     (`descartadaPorIA`: no sale en las búsquedas por defecto). Con token añade `equipo`: estado en el tablero,
     persona asignada, notas y votos «sirve / no sirve». Textos recortados."""
     async with _read(ctx) as conn:
