@@ -343,7 +343,7 @@ async def test_search_filters_pagination_and_caps(engine: AsyncEngine, running: 
         _, detail = await call(c, "ver_convocatoria", {"id": "bdns:1"})
         assert len(detail["resumen"]) <= 1500 and detail["documentos"][0]["url"] == "https://example.org/bases.pdf"
         assert detail["encaje"]["motivos"][0].startswith("Comunidad de Madrid")
-        # requirements read in the bases (ADR 0045): only what was found, each quoting the bases
+        # requirements read in the bases (ADR 0046): only what was found, each quoting the bases
         assert detail["requisitosBases"] == {"estado": "leidas", "url": "https://example.org/bases.pdf", "requisitos": [
             {"requisito": "Ámbito estatal", "cita": "Ser entidades de ámbito estatal.",
              "estado": "confirmado en las bases"}]}  # fmt: skip

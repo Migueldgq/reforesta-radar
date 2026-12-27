@@ -56,7 +56,7 @@ class FitAnalysis(Contract):
     warnings: list[str]
     days_remaining: int | None
     deadline_state: DeadlineState
-    # BDNS names only natural persons or companies while the text points to non-profits (ADR 0045): "bases" = the
+    # BDNS names only natural persons or companies while the text points to non-profits (ADR 0046): "bases" = the
     # bases confirm non-profits (eligible, BDNS field flagged as discordant); "sin_resolver" = not confirmed (unknown).
     beneficiaries_conflict: Literal["bases", "sin_resolver"] | None = Field(default=None, exclude_if=_absent_if_none)
     # Ceiling for any bonus added on top of this fit (the team's Perfil): the kind caps of tenders, bulletin notices,
@@ -86,7 +86,7 @@ class RscInfo(Contract):
 
 
 class BasesRequirement(Contract):
-    """A decisive requirement found in the regulatory bases by rules (app/pdf/analyzer.py, ADR 0045)."""
+    """A decisive requirement found in the regulatory bases by rules (app/pdf/analyzer.py, ADR 0046)."""
 
     key: str  # "ambito_estatal", "utilidad_publica"...
     label: str  # short Spanish label
@@ -128,7 +128,7 @@ class OpportunityBase(Contract):
     documents: list[OpportunityDocument] = []
     summary: str | None = None
     rsc: RscInfo | None = Field(default=None, exclude_if=_absent_if_none)
-    bases_check: BasesCheck | None = Field(default=None, exclude_if=_absent_if_none)  # BDNS only (ADR 0045)
+    bases_check: BasesCheck | None = Field(default=None, exclude_if=_absent_if_none)  # BDNS only (ADR 0046)
 
 
 class EditionAwards(Contract):

@@ -65,7 +65,7 @@ INTENDED = (
 )
 
 
-# v20 (ADR 0045), function level only (tests/test_parity_golden.py has these items edited by hand): a case whose BDNS
+# v20 (ADR 0046), function level only (tests/test_parity_golden.py has these items edited by hand): a case whose BDNS
 # beneficiaries contradict the text carries one of these warnings (tests/test_bases.py), and a title-only "interés
 # general/social" or "IRPF" no longer claims an express mention of non-profits (same score, new wording).
 INTENDED_PREFIXES = (CONFLICTING_BENEF_PREFIX, DISCORDANT_BENEF_PREFIX)
@@ -157,7 +157,7 @@ def test_profile_tables_match_ts() -> None:
     # v17 sector associations, LEADER groups and facility-service tenders (ADR 0032), v18 ambiguous keywords and no
     # organism bonus without a topic match (ADR 0040: KEYWORD_CONTEXT is a new table, KEYWORD_RULES is unchanged),
     # v19 facility tenders judged on their object and honest LIFE reasons (ADR 0042), v20 contradictory BDNS
-    # beneficiaries settled by the bases (ADR 0045); none of them is in these tables
+    # beneficiaries settled by the bases (ADR 0046); none of them is in these tables
     assert p["scoringVersion"] + 8 == SCORING_VERSION
     assert [{"line": g.line, "keywords": [k._asdict() for k in g.keywords]} for g in KEYWORD_RULES] == p["keywordRules"]
     assert list(ONG_POSITIVE_TERMS) == p["ongPositiveTerms"]

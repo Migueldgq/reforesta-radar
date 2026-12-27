@@ -98,7 +98,7 @@ function DrawerBody({ o }: { o: Opportunity }) {
   const { fit } = o;
   const amount = fmtEuros(o.budget) ?? o.amountText;
   const d = daysLeft(o);
-  // The BDNS beneficiary field and the text can disagree (ADR 0045): never state one without the other's explanation.
+  // The BDNS beneficiary field and the text can disagree (ADR 0046): never state one without the other's explanation.
   const conflict = fit.beneficiariesConflict;
   const elig =
     conflict === "sin_resolver"
@@ -303,7 +303,7 @@ function Fact({ label, children, wide }: { label: string; children: React.ReactN
   );
 }
 
-/** «Requisitos de las bases» (ADR 0045): only what the rules found, each quoting the bases; else one honest state. */
+/** «Requisitos de las bases» (ADR 0046): only what the rules found, each quoting the bases; else one honest state. */
 function BasesSection({ check, fallbackUrl }: { check: BasesCheck; fallbackUrl: string }) {
   const read = check.status === "leidas";
   const found = read && check.requirements.length > 0;

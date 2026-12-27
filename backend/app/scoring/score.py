@@ -75,7 +75,7 @@ LEADER_GROUPS_WARNING = "Para los Grupos de Desarrollo Rural (LEADER) de la zona
 LEADER_GROUPS_PENALTY = 30
 _PERSONAS_FISICAS = re.compile("personas fisicas que desarrollan")
 # BDNS beneficiary categories of natural persons and companies. When every listed category is one of these and the
-# text points to non-profits, the two disagree (ADR 0045): only the bases settle it.
+# text points to non-profits, the two disagree (ADR 0046): only the bases settle it.
 _PERSON_OR_BUSINESS = re.compile("personas fisicas|pyme|gran empresa")
 EXPRESS_NON_PROFIT_REASON = "Menciona expresamente entidades sin ánimo de lucro (ONG, asociaciones, fundaciones)."
 BASES_NON_PROFIT_REASON = "Las bases reguladoras admiten entidades sin ánimo de lucro."
@@ -119,7 +119,7 @@ class ScoreInput(Contract):
     texto_plazo: str | None = None
     # fecha_fin_solicitud is an estimate (the source gives a term, not a date): reasons say so (ADR 0029).
     deadline_estimated: bool = False
-    # The regulatory bases, read by the ingest, name non-profits among the beneficiaries (ADR 0045).
+    # The regulatory bases, read by the ingest, name non-profits among the beneficiaries (ADR 0046).
     bases_non_profit: bool = False
 
 

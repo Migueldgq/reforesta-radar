@@ -365,7 +365,7 @@ BASES_UNCHECKED = "Requisitos sin comprobar: revisa las bases."
 
 
 def _bases(o: Opportunity) -> dict[str, Any] | None:
-    """Decisive requirements read in the bases by rules (ADR 0045): only those found, each quoting the bases."""
+    """Decisive requirements read in the bases by rules (ADR 0046): only those found, each quoting the bases."""
     c = o.bases_check
     if c is None:
         return None

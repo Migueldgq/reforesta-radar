@@ -135,7 +135,7 @@ function IngestStaleAlert({ lastIngestAt, failing }: { lastIngestAt: string; fai
   );
 }
 
-/** Some source failed in the last load (ADR 0046): the list may be missing some of its calls. */
+/** Some source failed in the last load (ADR 0047): the list may be missing some of its calls. */
 function FailingSourcesAlert({ failing }: { failing: SourceHealth[] }) {
   return (
     <Alert role="status" className="mb-6">

@@ -66,7 +66,7 @@ def _detail(numero: str) -> dict[str, Any]:
 def _bdns(numero: str, d: dict[str, Any], now: datetime) -> Opportunity:
     row = {"numeroConvocatoria": numero, "descripcion": d["descripcion"], "fechaRecepcion": d.get("fechaRecepcion")}
     raw = bdns.detail_to_raw(row, d, now)
-    # bases recorded in tests/fixtures/bases/ are read as the ingest reads them (ADR 0045); the rest stay unread
+    # bases recorded in tests/fixtures/bases/ are read as the ingest reads them (ADR 0046); the rest stay unread
     url = d.get("urlBasesReguladoras") or ""
     pdf = FX / "bases" / url.rsplit("/", 1)[-1]
     if url and pdf.is_file():

@@ -29,7 +29,7 @@ export interface Opportunity {
   firstSeenAt?: string;       // ISO; only with the Postgres store (first ingest that saw it)
   history?: History | null;   // BDNS only: previous editions and who won them (null/absent when unknown)
   aiReview?: AiReview;        // «Revisión por IA» (ADR 0041): absent when off or not reviewed yet; never changes `fit`
-  basesCheck?: BasesCheck;    // BDNS only (ADR 0045): what the ingest read in the regulatory bases
+  basesCheck?: BasesCheck;    // BDNS only (ADR 0046): what the ingest read in the regulatory bases
 }
 /** Decisive requirements found by rules in the regulatory bases: only those found, each quoting its sentence. */
 export interface BasesCheck {

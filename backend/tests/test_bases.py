@@ -1,4 +1,4 @@
-"""Decisive requirements of the regulatory bases, read by rules during the BDNS ingest (ADR 0045).
+"""Decisive requirements of the regulatory bases, read by rules during the BDNS ingest (ADR 0046).
 
 Fixture: the bases of MITECO BDNS 923290, Orden TED/898/2023 (BOE-A-2023-17623, public BOE document, downloaded once).
 """

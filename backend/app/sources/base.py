@@ -66,7 +66,7 @@ class FetchResult:
 class SourceContext:
     http: Http
     memo: Memo
-    # PDF download for the BDNS regulatory bases (ADR 0045): app.pdf.download.fetch_allowed_pdf in the ingest. None
+    # PDF download for the BDNS regulatory bases (ADR 0046): app.pdf.download.fetch_allowed_pdf in the ingest. None
     # (tests, the history step) never downloads: the bases stay "sin comprobar".
     download_pdf: Callable[[str], Awaitable[bytes | None]] | None = None
 

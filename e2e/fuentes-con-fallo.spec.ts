@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, expectNoCrash, test } from "./fixtures";
 
 /**
- * A source that failed in the last load is visible on Inicio and in the sidebar, not only in Fuentes (ADR 0046).
+ * A source that failed in the last load is visible on Inicio and in the sidebar, not only in Fuentes (ADR 0047).
  * Member `miembro`, read-only. The seed only writes runs that went well, so the failure is put into the API's answer
  * here: BDNS becomes "error" and a disabled source is added, which must not count. How the API turns a failed run
  * into that status is tested in backend/tests/test_store.py.

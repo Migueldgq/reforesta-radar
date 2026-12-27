@@ -61,7 +61,7 @@ async def test_bdns_fetch_maps_and_scores_like_ts(monkeypatch: pytest.MonkeyPatc
     bases_asked: list[str] = []
 
     async def download_pdf(url: str) -> bytes | None:
-        """The bases of 923290 (Orden TED/898/2023, ADR 0045); any other bases fail to download."""
+        """The bases of 923290 (Orden TED/898/2023, ADR 0046); any other bases fail to download."""
         bases_asked.append(url)
         return BASES_PDF.read_bytes() if url.endswith("BOE-A-2023-17623.pdf") else None
 
@@ -128,7 +128,7 @@ async def test_bdns_fetch_maps_and_scores_like_ts(monkeypatch: pytest.MonkeyPatc
     assert ttl_h["bdns:detail:907977"] == 3  # no fechaFinSolicitud
     assert persisted["bdns:detail:904719"].value == json.loads(_fixture("detail-904719.json"))  # raw detail JSON
 
-    # Bases (ADR 0045): read only for the calls the radar keeps, from urlBasesReguladoras on an allowed host (907977's
+    # Bases (ADR 0046): read only for the calls the radar keeps, from urlBasesReguladoras on an allowed host (907977's
     # gva.es and the dropped 923042 are not asked for); a failed download leaves the requirements unchecked
     assert sorted(bases_asked) == [
         "https://www.bocm.es/boletin/CM_Orden_BOCM/2024/07/26/BOCM-20240726-20.PDF",

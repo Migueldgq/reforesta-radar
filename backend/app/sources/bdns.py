@@ -36,7 +36,7 @@ RETRIES = 3
 # Details in flight at once (the TS used 8): BDNS is a public service and already answers bursts with 429.
 DETAIL_CONCURRENCY = 4
 PROGRESS_EVERY_S = 15
-# Regulatory bases (ADR 0045): read for the calls the radar keeps, memoised per URL (published bases do not change).
+# Regulatory bases (ADR 0046): read for the calls the radar keeps, memoised per URL (published bases do not change).
 # The first ingest reads at most BASES_MAX_DOWNLOADS new PDFs within BASES_BUDGET_S; the rest wait for the next one.
 BASES_CONCURRENCY = 3
 BASES_MAX_DOWNLOADS = 120

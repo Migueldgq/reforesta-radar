@@ -1,4 +1,4 @@
-# 0046. Inicio y la barra lateral avisan de las fuentes con fallo
+# 0047. Inicio y la barra lateral avisan de las fuentes con fallo
 
 - Estado: Aceptada
 - Fecha: 2026-12-27 (rama `fix/aviso-fallo-parcial`)

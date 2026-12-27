@@ -1,4 +1,4 @@
-"""BDNS beneficiaries that contradict the text: settled by the bases or flagged, never shown as both (ADR 0045)."""
+"""BDNS beneficiaries that contradict the text: settled by the bases or flagged, never shown as both (ADR 0046)."""
 
 import json
 from datetime import date

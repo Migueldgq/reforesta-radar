@@ -18,7 +18,7 @@ import { sourceState } from "./source-health";
 import { useRadar } from "./store";
 
 function StatusBadge({ s }: { s: SourceHealth }) {
-  // Same classification Inicio and the sidebar count failures with (source-health.ts, ADR 0046).
+  // Same classification Inicio and the sidebar count failures with (source-health.ts, ADR 0047).
   const state = sourceState(s);
   if (state === "error")
     return (

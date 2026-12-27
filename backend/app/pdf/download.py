@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 
 MAX_PDF_BYTES = 15 * 1024 * 1024
 # Hosts whose PDFs may be fetched: URLs typed by a user in «Analizar PDF» and the regulatory bases that BDNS links
-# (ADR 0019, ADR 0045). Every hop is still checked by download_pdf.
+# (ADR 0019, ADR 0046). Every hop is still checked by download_pdf.
 ALLOWED_HOSTS = frozenset(
     {
         "www.boe.es",

@@ -3,7 +3,7 @@ import type { SourceHealth } from "@/lib/types";
 
 /**
  * What a source's last load means for the team. Fuentes draws its badge from this, and Inicio and the sidebar
- * count the failing ones with `failingSources`, so the screens can never disagree (ADR 0046).
+ * count the failing ones with `failingSources`, so the screens can never disagree (ADR 0047).
  */
 export type SourceState = "error" | "partial" | "review" | "disabled" | "empty" | "ok";
 

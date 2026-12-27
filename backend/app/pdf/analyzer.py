@@ -217,7 +217,7 @@ def analyze_pdf_bytes(data: bytes, file_name: str, call: Opportunity | None = No
     return analyze_text(*read_pdf(data), file_name, call)
 
 
-# ---------- decisive requirements of the regulatory bases (ADR 0045) ----------
+# ---------- decisive requirements of the regulatory bases (ADR 0046) ----------
 
 # Bump when the rules below change: the ingest memoises their result per bases URL under this version.
 BASES_RULES_VERSION = 1

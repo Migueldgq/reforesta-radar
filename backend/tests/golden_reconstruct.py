@@ -107,7 +107,7 @@ def reconstruct(item: dict[str, Any]) -> tuple[RawOpportunity, str]:
                 abierto=abierto,
                 extra_text=extra,
                 kind="subvencion",
-                # v20 (ADR 0045): what the ingest read in the bases, added by hand to the golden where known
+                # v20 (ADR 0046): what the ingest read in the bases, added by hand to the golden where known
                 bases_non_profit=any(
                     r["key"] == "sin_animo_lucro" for r in (item.get("basesCheck") or {}).get("requirements", [])
                 ),

@@ -1,4 +1,4 @@
-# 0045. Beneficiarios contradictorios y requisitos decisivos leídos en las bases
+# 0046. Beneficiarios contradictorios y requisitos decisivos leídos en las bases
 
 - Estado: Aceptada
 - Fecha: 2026-12-27 (rama `fix/beneficiarios-requisitos`)
